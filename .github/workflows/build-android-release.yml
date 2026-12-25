@@ -1,0 +1,77 @@
+name: Build & Release UniCast Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Prepare Android release signing keystore
+        run: |
+          if [ -n "${{ secrets.UNICAST_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.UNICAST_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          else
+            keytool -genkeypair -v \
+              -keystore release.keystore \
+              -alias unicast \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass unicast123 \
+              -keypass unicast123 \
+              -dname "CN=UniCast Offline, O=UniCast, C=IN"
+          fi
+          echo "UNICAST_KEYSTORE_PATH=$PWD/release.keystore" >> "$GITHUB_ENV"
+          echo "UNICAST_KEYSTORE_PASSWORD=${{ secrets.UNICAST_KEYSTORE_PASSWORD || 'unicast123' }}" >> "$GITHUB_ENV"
+          echo "UNICAST_KEY_ALIAS=${{ secrets.UNICAST_KEY_ALIAS || 'unicast' }}" >> "$GITHUB_ENV"
+          echo "UNICAST_KEY_PASSWORD=${{ secrets.UNICAST_KEY_PASSWORD || 'unicast123' }}" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Rename release APK
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk UniCast-Offline-1.1.0.apk
+          ls -lh UniCast-Offline-1.1.0.apk
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UniCast-Offline-1.1.0-apk
+          path: UniCast-Offline-1.1.0.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.1.0
+          name: UniCast Offline v1.1.0 (Windows & Android)
+          body: |
+            ## UniCast Offline v1.1.0
+            100% offline classroom presentation sharing over local Wi-Fi or hotspot — no internet required.
+
+            - **Android Smartboards & Tablets (ViewSonic ViewBoard, Epson, Android 7+):** Download `UniCast-Offline-1.1.0.apk` below.
+            - **Windows 10/11 Laptops & Classroom PCs:** Download `UniCast-Offline-Setup-1.1.0.exe` below.
+          files: |
+            UniCast-Offline-1.1.0.apk
