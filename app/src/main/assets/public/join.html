@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Join a UniCast classroom session and upload your presentation">
+  <title>UniCast · Join Session</title>
+  <link rel="icon" href="/assets/unicast-logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="join-page">
+  <main class="join-shell">
+    <section id="join-card" class="join-card" aria-label="UniCast session joining">
+      <div class="join-brand">
+        <img src="/assets/unicast-logo.svg" alt="">
+        <div>
+          <strong>UniCast</strong>
+          <span>Present · Share · Collaborate</span>
+        </div>
+        <span id="join-mode" class="mode-badge">Offline Wi-Fi</span>
+      </div>
+
+      <div id="join-content" class="join-content" aria-live="polite">
+        <span id="join-icon" class="join-icon is-checking" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+        </span>
+        <span id="join-badge" class="join-badge">Checking session</span>
+        <h1 id="join-title">Verifying classroom session</h1>
+        <p id="join-message">Contacting the UniCast server.</p>
+        <p id="join-time" class="join-time" hidden></p>
+      </div>
+
+      <form id="join-form" class="join-form" hidden>
+        <label for="student-name">Your name</label>
+        <input id="student-name" name="name" type="text" autocomplete="name" maxlength="80" placeholder="Enter your name" required>
+        <p id="join-form-error" class="form-error" role="alert" hidden></p>
+        <button id="join-button" class="primary-button" type="submit">Join via Phone</button>
+        <p id="join-device" class="join-device">Joining via Phone</p>
+      </form>
+
+      <div id="joined-content" class="joined-content" hidden>
+        <span class="joined-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 2.5 2.5L16 9"></path></svg>
+        </span>
+        <span class="join-badge is-valid">Joined</span>
+        <h1 id="joined-title">You are connected</h1>
+        <p id="joined-message">Your place in this classroom session is saved. Choose Continue to Upload when you are ready to share a file.</p>
+        <p id="joined-device" class="join-time"></p>
+        <button id="continue-upload" class="primary-button" type="button">Continue to Upload</button>
+      </div>
+
+      <p class="join-footer">Only an active session created by a signed-in lecturer can be joined.</p>
+    </section>
+
+    <section id="scanner-layout" class="scanner-layout" aria-label="UniCast QR scanner" hidden>
+      <div class="scanner-camera-panel">
+        <div class="scanner-camera-header">
+          <strong>UniCast Scanner</strong>
+          <span id="camera-status" class="camera-status is-checking" role="status" aria-live="polite">Starting camera</span>
+        </div>
+
+        <div class="scanner-viewport">
+          <video id="scanner-video" autoplay muted playsinline aria-label="Live camera preview"></video>
+          <img id="scan-snapshot" class="scan-snapshot" alt="Detected QR code" hidden>
+          <div id="camera-placeholder" class="camera-placeholder">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v13H4Z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+            <strong>Allow camera access</strong>
+            <span>Point this device at the UniCast QR code.</span>
+          </div>
+          <span class="scanner-corner top-left" aria-hidden="true"></span>
+          <span class="scanner-corner top-right" aria-hidden="true"></span>
+          <span class="scanner-corner bottom-left" aria-hidden="true"></span>
+          <span class="scanner-corner bottom-right" aria-hidden="true"></span>
+          <span id="scan-line" class="scanner-sweep-line" aria-hidden="true" hidden></span>
+          <span id="scan-overlay" class="scan-overlay" aria-hidden="true" hidden>QR Detected</span>
+        </div>
+
+        <p id="camera-help" class="camera-help">The camera starts only after you allow access.</p>
+        <button id="retry-camera" class="camera-retry" type="button" hidden>Retry camera</button>
+      </div>
+
+      <div class="scanner-details">
+        <div class="join-brand">
+          <img src="/assets/unicast-logo.svg" alt="">
+          <div>
+            <strong>UniCast Web</strong>
+            <span>Present · Share · Collaborate</span>
+          </div>
+          <span id="scan-mode" class="mode-badge">Offline Wi-Fi</span>
+        </div>
+
+        <div id="scan-idle" class="scan-idle">
+          <span id="scan-device-label" class="scan-eyebrow">Laptop webcam</span>
+          <h1>Scan a UniCast QR code</h1>
+          <p>Point your camera at the QR code shown on the classroom smartboard. The session will be checked by the server before you can join.</p>
+          <div class="scan-instructions">
+            <span><strong>1</strong> Allow camera access</span>
+            <span><strong>2</strong> Center the QR code</span>
+            <span><strong>3</strong> Join after verification</span>
+          </div>
+        </div>
+
+        <div id="scan-result" class="scan-result" aria-live="polite" hidden>
+          <span id="scan-result-badge" class="scan-eyebrow">QR Detected</span>
+          <h1 id="scan-result-title">UniCast Session</h1>
+          <p id="scan-result-message">Checking this session with the server.</p>
+          <span id="scan-ready-badge" class="scan-ready-badge is-checking">Verifying session</span>
+          <button id="scan-continue" class="primary-button" type="button" disabled>Enter Presentation Workspace</button>
+        </div>
+
+        <div id="scan-error" class="scan-error" role="alert" hidden>
+          <strong id="scan-error-title">Camera unavailable</strong>
+          <p id="scan-error-message">Check camera permission and try again.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="upload-workspace" class="upload-workspace" aria-label="UniCast presentation upload workspace" hidden>
+      <header class="upload-header">
+        <div class="upload-brand">
+          <img src="/assets/unicast-logo.svg" alt="">
+          <div>
+            <h1 id="workspace-title">UniCast Workspace</h1>
+            <p id="workspace-subtitle">Same Wi-Fi • No internet needed</p>
+          </div>
+        </div>
+        <span id="workspace-mode" class="mode-badge"><span class="mode-dot" aria-hidden="true"></span><span id="workspace-mode-label">Offline Wi-Fi Active</span></span>
+      </header>
+
+      <div class="upload-grid">
+        <section class="upload-panel" aria-label="Upload presentation files">
+          <div class="upload-section-heading">
+            <div>
+              <h2 id="upload-heading">Upload Presentation</h2>
+              <p id="upload-mode-help">Same Wi-Fi • Stored on the lecturer laptop</p>
+            </div>
+          </div>
+
+          <label id="upload-dropzone" class="upload-dropzone" for="file-input">
+            <span class="upload-cloud" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .8-7.92A6 6 0 0 0 6.2 8.6 4.7 4.7 0 0 0 7 18Z"></path><path d="M12 11v6m-2.5-3.5L12 11l2.5 2.5"></path></svg>
+            </span>
+            <strong id="dropzone-title">Drag & Drop Presentation Files</strong>
+            <span id="dropzone-description">Upload PDF, PPT, HTML, or other formats from your laptop</span>
+            <span class="file-type-chips" aria-hidden="true">
+              <span>PDF</span><span>PPT / PPTX</span><span>HTML</span><span>Other Files</span>
+            </span>
+            <span id="browse-label" class="browse-files-button">Browse Laptop Files</span>
+          </label>
+          <input id="file-input" class="sr-only" type="file" accept=".pdf,.ppt,.pptx,.html,.png,.jpg,.jpeg" multiple>
+
+          <div id="upload-current" class="upload-current" role="status" aria-live="polite" hidden>
+            <div class="upload-current-copy">
+              <strong id="upload-current-name"></strong>
+              <span id="upload-current-status">Preparing upload…</span>
+            </div>
+            <progress id="upload-progress" max="100" value="0"></progress>
+          </div>
+          <p id="upload-error" class="form-error" role="alert" hidden></p>
+          <p class="upload-limit-note">PDF, PPT, PPTX, HTML, PNG and JPG. Up to 50 MB per file, 10 files and 100 MB total.</p>
+        </section>
+
+        <div class="upload-side">
+          <section class="ready-panel" aria-labelledby="ready-heading">
+            <div class="ready-heading-row">
+              <h2 id="ready-heading">Ready to Cast</h2>
+              <span id="file-count" class="file-count">0 files</span>
+            </div>
+            <p id="file-list-help">Uploaded files will appear here.</p>
+            <div id="file-list" class="file-list"></div>
+            <div id="files-empty" class="files-empty">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"></path><path d="M14 3v6h6"></path></svg>
+              <strong>No files uploaded yet</strong>
+              <span>Your uploaded presentations will be ready here.</span>
+            </div>
+          </section>
+
+          <section id="student-presentation-card" class="student-presentation-card" aria-label="Your presentation status" hidden>
+            <div class="student-presentation-heading">
+              <div>
+                <strong id="student-presentation-title">Presentation status</strong>
+                <p id="student-presentation-file"></p>
+              </div>
+              <span id="student-presentation-badge" class="student-status-badge">Waiting</span>
+            </div>
+            <p id="student-presentation-message">The lecturer has not decided yet.</p>
+            <div id="student-slide-controls" class="slide-controls" hidden>
+              <button id="previous-slide" class="secondary-button" type="button">Previous</button>
+              <button id="next-slide" class="primary-button" type="button">Next</button>
+              <span id="student-slide-position" class="slide-position">Slide 1 of 1</span>
+            </div>
+          </section>
+
+          <section class="request-card" aria-labelledby="request-heading">
+            <div id="request-ready">
+              <h2 id="request-heading">Start Presentation?</h2>
+              <p id="request-selection">Upload a file, then select it to request the smartboard.</p>
+              <div class="request-actions">
+                <button id="start-presentation" class="primary-button" type="button" disabled>Start Presentation</button>
+                <button id="cancel-selection" class="secondary-button" type="button" disabled>Cancel</button>
+              </div>
+            </div>
+            <div id="request-pending" class="request-pending" role="status" aria-live="polite" hidden>
+              <span class="request-pending-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+              </span>
+              <div>
+                <strong>Request sent</strong>
+                <p>Waiting for the lecturer to accept your presentation.</p>
+                <span id="pending-file-name" class="pending-file-name"></span>
+              </div>
+            </div>
+          </section>
+          <p id="workspace-notice" class="workspace-notice" role="status" aria-live="polite" hidden></p>
+        </div>
+      </div>
+
+      <footer class="upload-footer">
+        <span id="workspace-student"></span>
+        <span>Uploading does not start presenting. Only the lecturer can approve your request.</span>
+      </footer>
+    </section>
+  </main>
+
+  <script src="/vendor/jsqr.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/join.js"></script>
+</body>
+</html>

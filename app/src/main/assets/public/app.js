@@ -1,0 +1,565 @@
+const statusPill = document.getElementById('connection-status');
+const statusDetail = document.getElementById('connection-detail');
+const settingsButton = document.getElementById('settings-button');
+const settingsDrawer = document.getElementById('settings-drawer');
+const closeSettingsButton = document.getElementById('close-settings');
+const authLoading = document.getElementById('auth-loading');
+const loginForm = document.getElementById('login-form');
+const loginButton = document.getElementById('login-button');
+const loginError = document.getElementById('login-error');
+const setupHint = document.getElementById('setup-hint');
+const lecturerControls = document.getElementById('lecturer-controls');
+const lecturerName = document.getElementById('lecturer-name');
+const dashboardLink = document.getElementById('dashboard-link');
+const startSessionButton = document.getElementById('start-session');
+const endSessionButton = document.getElementById('end-session');
+const logoutButton = document.getElementById('logout-button');
+const uiToast = document.getElementById('ui-toast');
+const qrSurface = document.getElementById('qr-surface');
+const dashboardLoginRequested = new URLSearchParams(location.search).get('login') === 'dashboard';
+const sessionQr = document.getElementById('session-qr');
+const sessionEmpty = document.getElementById('session-empty');
+const sessionHeading = document.getElementById('session-heading');
+const sessionSubtitle = document.getElementById('session-subtitle');
+const joinLink = document.getElementById('join-link');
+const scanLink = document.getElementById('scan-link');
+const sessionEmptyCopy = document.getElementById('session-empty-copy');
+const offlineJoinHelp = document.getElementById('offline-join-help');
+const offlineJoinAddress = document.getElementById('offline-join-address');
+const copyOfflineAddressButton = document.getElementById('copy-offline-address');
+const emptyStartSessionButton = document.getElementById('empty-start-session');
+const requestPanel = document.getElementById('request-panel');
+const requestList = document.getElementById('request-list');
+const requestLive = document.getElementById('request-live');
+const requestNext = document.getElementById('request-next');
+const requestStop = document.getElementById('request-stop');
+const requestError = document.getElementById('request-error');
+
+let toastTimeout;
+let currentSession = { active: false, session: null };
+let offlineBaseUrl = '';
+let lecturerSignedIn = false;
+let requestsInFlight = false;
+let requestsQueued = false;
+
+function renderMode() {
+  const active = Boolean(currentSession.active && currentSession.session);
+
+  document.body.dataset.mode = 'offline';
+  scanLink.hidden = true;
+  offlineJoinHelp.hidden = active;
+  offlineJoinAddress.textContent = offlineBaseUrl || 'Detecting Wi-Fi address…';
+  emptyStartSessionButton.hidden = active;
+}
+
+function setStatus(state, label, detail) {
+  statusPill.className = `status-pill is-${state}`;
+  statusPill.textContent = label;
+  statusDetail.textContent = detail;
+  document.body.dataset.connection = state;
+}
+
+async function readError(response) {
+  try {
+    const body = await response.json();
+    return body.error ?? 'The request could not be completed.';
+  } catch {
+    return 'The request could not be completed.';
+  }
+}
+
+function showToast(message) {
+  uiToast.textContent = message;
+  uiToast.hidden = false;
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => {
+    uiToast.hidden = true;
+  }, 4200);
+}
+
+function hideToast() {
+  uiToast.hidden = true;
+  clearTimeout(toastTimeout);
+}
+
+function renderSession(data) {
+  currentSession = data;
+  renderMode();
+  const active = Boolean(data.active && data.session);
+
+  sessionQr.hidden = !active;
+  sessionEmpty.hidden = active;
+  qrSurface.setAttribute('aria-label', active ? 'Active UniCast classroom session' : 'No active classroom session');
+
+  if (active) {
+    sessionQr.src = data.session.qrCode;
+    sessionHeading.textContent = 'Scan Here...';
+    sessionSubtitle.textContent = 'Join the session';
+    joinLink.href = data.session.joinUrl;
+    joinLink.hidden = false;
+  } else {
+    sessionQr.removeAttribute('src');
+    sessionHeading.textContent = 'Waiting for a session';
+    sessionEmptyCopy.textContent = 'Offline Wi-Fi is ready. Sign in and start a new session to display the QR code.';
+    sessionSubtitle.textContent = 'No internet is needed. Keep the laptop on the same Wi-Fi as the phones.';
+    joinLink.hidden = true;
+    scanLink.hidden = true;
+  }
+
+  renderLecturerSession();
+}
+
+function renderLecturerSession() {
+  const active = Boolean(currentSession.active && currentSession.session);
+  startSessionButton.hidden = active;
+  endSessionButton.hidden = !active;
+}
+
+async function fetchSession() {
+  const response = await fetch('/api/session/public', { cache: 'no-store' });
+
+  if (!response.ok) {
+    throw new Error('The session status could not be loaded.');
+  }
+
+  renderSession(await response.json());
+}
+
+function hideRequestPanel() {
+  requestPanel.hidden = true;
+  requestError.hidden = true;
+}
+
+function buildRequestItem(request) {
+  const item = document.createElement('li');
+  item.className = 'request-item';
+
+  const copy = document.createElement('div');
+  copy.className = 'request-item-copy';
+  const name = document.createElement('strong');
+  name.textContent = request.student.name;
+  const file = document.createElement('span');
+  file.textContent = request.file.name;
+  copy.append(name, file);
+
+  const actions = document.createElement('div');
+  actions.className = 'request-item-actions';
+  const accept = document.createElement('button');
+  accept.className = 'moderation-preview is-accept';
+  accept.type = 'button';
+  accept.textContent = 'Accept';
+  accept.setAttribute('aria-label', `Accept ${request.student.name}`);
+  const reject = document.createElement('button');
+  reject.className = 'moderation-preview is-reject';
+  reject.type = 'button';
+  reject.textContent = 'Reject';
+  reject.setAttribute('aria-label', `Reject ${request.student.name}`);
+  accept.addEventListener('click', () => void moderateRequest(request.id, 'accept', [accept, reject]));
+  reject.addEventListener('click', () => void moderateRequest(request.id, 'reject', [accept, reject]));
+  actions.append(accept, reject);
+
+  item.append(copy, actions);
+  return item;
+}
+
+function renderRequests(data) {
+  const pending = Array.isArray(data.pendingRequests) ? data.pendingRequests : [];
+  const live = data.livePresentation ?? null;
+  const next = (data.approvedQueue ?? []).find((request) => request.queueStatus === 'next') ?? null;
+  const actionable = Boolean(data.active) && (pending.length > 0 || live);
+
+  requestPanel.hidden = !actionable;
+
+  if (!actionable) {
+    return;
+  }
+
+  requestList.replaceChildren(...pending.map(buildRequestItem));
+  requestLive.hidden = !live;
+  requestLive.textContent = live ? `Live: ${live.student.name} · ${live.file.name}` : '';
+  requestStop.hidden = !live;
+  requestNext.hidden = !next;
+  requestNext.textContent = next ? `Next up: ${next.student.name} · ${next.file.name}` : '';
+}
+
+async function refreshRequests() {
+  if (!lecturerSignedIn) {
+    hideRequestPanel();
+    return;
+  }
+  if (requestsInFlight) {
+    requestsQueued = true;
+    return;
+  }
+
+  requestsInFlight = true;
+
+  try {
+    const response = await fetch('/api/dashboard', { cache: 'no-store' });
+
+    if (response.status === 401) {
+      lecturerSignedIn = false;
+      hideRequestPanel();
+      return;
+    }
+    if (!response.ok) {
+      return;
+    }
+
+    renderRequests(await response.json());
+  } catch {
+    // Keep the last known requests; the next refresh or socket event retries.
+  } finally {
+    requestsInFlight = false;
+    if (requestsQueued) {
+      requestsQueued = false;
+      void refreshRequests();
+    }
+  }
+}
+
+async function moderateRequest(requestId, action, buttons) {
+  buttons.forEach((button) => {
+    button.disabled = true;
+  });
+  requestError.hidden = true;
+
+  try {
+    const response = await fetch(`/api/presentation/requests/${encodeURIComponent(requestId)}/${action}`, {
+      method: 'POST'
+    });
+
+    if (response.status === 401) {
+      lecturerSignedIn = false;
+      hideRequestPanel();
+      return;
+    }
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+
+    await refreshRequests();
+
+    if (action === 'accept') {
+      void window.startPresentationView?.();
+    }
+  } catch (error) {
+    buttons.forEach((button) => {
+      button.disabled = false;
+    });
+    requestError.textContent = error.message;
+    requestError.hidden = false;
+  }
+}
+
+function showLogin(configured) {
+  authLoading.hidden = true;
+  settingsButton.hidden = false;
+  lecturerControls.hidden = true;
+  dashboardLink.hidden = true;
+  loginForm.hidden = false;
+  setupHint.hidden = configured;
+  document.getElementById('lecturer-username').disabled = !configured;
+  document.getElementById('lecturer-password').disabled = !configured;
+  loginButton.disabled = !configured;
+  loginButton.textContent = configured ? 'Sign in securely' : 'Lecturer setup required';
+}
+
+async function loadLecturerState() {
+  authLoading.hidden = false;
+  loginForm.hidden = true;
+  lecturerControls.hidden = true;
+  dashboardLink.hidden = true;
+  setupHint.hidden = true;
+
+  try {
+    const response = await fetch('/api/auth/session', { cache: 'no-store' });
+
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+
+    const { authenticated, lecturer, configured } = await response.json();
+
+    if (authenticated) {
+      if (dashboardLoginRequested) {
+        location.assign('/dashboard');
+        return;
+      }
+
+      lecturerSignedIn = true;
+      lecturerName.textContent = lecturer.username;
+      authLoading.hidden = true;
+      settingsButton.hidden = true;
+      lecturerControls.hidden = false;
+      dashboardLink.hidden = false;
+      renderLecturerSession();
+
+      if (settingsDrawer.open) {
+        settingsDrawer.close();
+      }
+      void refreshRequests();
+      void window.syncLecturerControls?.();
+      return;
+    }
+
+    lecturerSignedIn = false;
+    hideRequestPanel();
+    showLogin(configured);
+  } catch (error) {
+    authLoading.textContent = error.message;
+  }
+}
+
+async function checkServer() {
+  setStatus('checking', 'Checking server connection', 'Contacting the UniCast API.');
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4000);
+
+  try {
+    const response = await fetch('/api/health', {
+      cache: 'no-store',
+      signal: controller.signal
+    });
+
+    if (!response.ok) {
+      throw new Error(`Health check returned ${response.status}`);
+    }
+
+    const health = await response.json();
+
+    if (health.status !== 'ok') {
+      throw new Error('The server did not report a healthy UniCast state');
+    }
+
+    offlineBaseUrl = health.publicBaseUrl || location.origin;
+    renderMode();
+    renderSession(currentSession);
+    setStatus(
+      'online',
+      'Offline Wi-Fi ready',
+      'Connected on this Wi-Fi. No internet is needed. Keep the lecturer laptop and server running.'
+    );
+  } catch {
+    setStatus(
+      'offline',
+      'Server disconnected',
+      'Check the Wi-Fi connection and keep the lecturer laptop and UniCast server running. Reconnecting automatically.'
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+settingsButton.addEventListener('click', () => {
+  settingsDrawer.showModal();
+  loadLecturerState();
+});
+
+emptyStartSessionButton.addEventListener('click', () => {
+  if (lecturerSignedIn) {
+    startSessionButton.click();
+    return;
+  }
+
+  settingsDrawer.showModal();
+  loadLecturerState();
+});
+
+copyOfflineAddressButton.addEventListener('click', async () => {
+  const activeSession = currentSession.active && currentSession.session ? currentSession.session : null;
+  const linkToCopy = activeSession ? activeSession.joinUrl : offlineBaseUrl;
+
+  if (!linkToCopy) {
+    return;
+  }
+
+  try {
+    await navigator.clipboard.writeText(linkToCopy);
+    copyOfflineAddressButton.textContent = 'Copied';
+  } catch {
+    window.prompt('Copy this join link:', linkToCopy);
+  }
+  setTimeout(() => {
+    copyOfflineAddressButton.textContent = 'Copy';
+  }, 1800);
+});
+
+closeSettingsButton.addEventListener('click', () => settingsDrawer.close());
+
+settingsDrawer.addEventListener('click', (event) => {
+  if (event.target !== settingsDrawer) {
+    return;
+  }
+
+  const bounds = settingsDrawer.getBoundingClientRect();
+  const outside = event.clientX < bounds.left || event.clientX > bounds.right
+    || event.clientY < bounds.top || event.clientY > bounds.bottom;
+
+  if (outside) {
+    settingsDrawer.close();
+  }
+});
+
+loginForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  loginButton.disabled = true;
+  loginError.hidden = true;
+
+  try {
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: document.getElementById('lecturer-username').value,
+        password: document.getElementById('lecturer-password').value
+      })
+    });
+
+    if (!response.ok) {
+      loginError.textContent = await readError(response);
+      loginError.hidden = false;
+      return;
+    }
+
+    document.getElementById('lecturer-password').value = '';
+    await loadLecturerState();
+  } catch {
+    loginError.textContent = 'The server could not be reached. Try again.';
+    loginError.hidden = false;
+  } finally {
+    loginButton.disabled = false;
+  }
+});
+
+startSessionButton.addEventListener('click', async () => {
+  startSessionButton.disabled = true;
+  endSessionButton.disabled = true;
+  hideToast();
+
+  try {
+    const response = await fetch('/api/session/start', { method: 'POST' });
+
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+
+    renderSession(await response.json());
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    startSessionButton.disabled = false;
+    endSessionButton.disabled = false;
+  }
+});
+
+endSessionButton.addEventListener('click', async () => {
+  startSessionButton.disabled = true;
+  endSessionButton.disabled = true;
+  hideToast();
+
+  try {
+    const response = await fetch('/api/session/end', { method: 'POST' });
+
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+
+    renderSession(await response.json());
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    startSessionButton.disabled = false;
+    endSessionButton.disabled = false;
+  }
+});
+
+logoutButton.addEventListener('click', async () => {
+  logoutButton.disabled = true;
+  hideToast();
+
+  try {
+    const response = await fetch('/api/auth/logout', { method: 'POST' });
+
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+
+    await loadLecturerState();
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    logoutButton.disabled = false;
+  }
+});
+
+requestStop.addEventListener('click', async () => {
+  requestStop.disabled = true;
+  requestError.hidden = true;
+
+  try {
+    const response = await fetch('/api/presentation/stop', { method: 'POST' });
+
+    if (response.status === 401) {
+      lecturerSignedIn = false;
+      hideRequestPanel();
+      return;
+    }
+    if (!response.ok) {
+      throw new Error(await readError(response));
+    }
+
+    await refreshRequests();
+  } catch (error) {
+    requestError.textContent = error.message;
+    requestError.hidden = false;
+  } finally {
+    requestStop.disabled = false;
+  }
+});
+
+fetchSession().catch(() => {
+  sessionHeading.textContent = 'Session status unavailable';
+  sessionSubtitle.textContent = 'The server will be checked again automatically.';
+});
+
+if (window.io) {
+  const socket = window.io();
+  socket.on('session:updated', (data) => {
+    renderSession(data);
+    if (lecturerSignedIn) {
+      void refreshRequests();
+    }
+  });
+  socket.on('student:joined', () => {
+    if (lecturerSignedIn) {
+      void refreshRequests();
+    }
+  });
+  socket.on('presentation:updated', () => {
+    if (lecturerSignedIn) {
+      void refreshRequests();
+    }
+  });
+  socket.on('connect', () => {
+    fetchSession().catch(() => {});
+    if (lecturerSignedIn) {
+      void refreshRequests();
+    }
+  });
+}
+
+if (dashboardLoginRequested) {
+  settingsButton.click();
+}
+
+void loadLecturerState();
+checkServer();
+setInterval(checkServer, 10000);
+setInterval(() => fetchSession().catch(() => {}), 15000);
+setInterval(() => {
+  if (lecturerSignedIn) {
+    void refreshRequests();
+  }
+}, 8000);

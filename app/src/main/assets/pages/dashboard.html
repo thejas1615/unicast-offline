@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="UniCast lecturer moderation dashboard and live session analytics">
+  <title>UniCast · Lecturer Dashboard</title>
+  <link rel="icon" href="/assets/unicast-logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body class="dashboard-body">
+  <main class="dashboard-page">
+    <header class="dashboard-header">
+      <a class="brand dashboard-brand" href="/" aria-label="Return to UniCast classroom display">
+        <img class="brand-logo" src="/assets/unicast-logo.svg" alt="">
+        <span class="brand-copy">
+          <span class="brand-name">UniCast</span>
+          <span class="dashboard-subtitle">Host / Lecturer Moderation Dashboard</span>
+        </span>
+      </a>
+
+      <div class="dashboard-header-actions">
+        <span class="dashboard-section-label">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3 4.5 6v5.3c0 4.4 3.2 8.3 7.5 9.7 4.3-1.4 7.5-5.3 7.5-9.7V6L12 3Z"></path>
+            <path d="m8.7 12 2.1 2.1 4.5-4.5"></path>
+          </svg>
+          Session Analytics &amp; Presenter Approval
+        </span>
+        <a class="dashboard-text-link" href="/">Classroom display</a>
+        <button id="dashboard-signout" class="dashboard-text-button" type="button">Sign out</button>
+      </div>
+    </header>
+
+    <div id="dashboard-loading" class="dashboard-state" role="status">
+      <span class="dashboard-spinner" aria-hidden="true"></span>
+      <strong>Loading live session analytics…</strong>
+      <p>Reading the current classroom session.</p>
+    </div>
+
+    <div id="dashboard-error" class="dashboard-state is-error" role="alert" hidden>
+      <strong id="dashboard-error-title">Dashboard unavailable</strong>
+      <p id="dashboard-error-message">The latest session data could not be loaded.</p>
+      <button id="dashboard-retry" class="primary-button" type="button">Try again</button>
+    </div>
+
+    <section id="dashboard-board" class="dashboard-board" aria-label="Live lecturer moderation dashboard" hidden>
+      <div class="dashboard-session-bar">
+        <div class="dashboard-session-copy">
+          <span id="dashboard-session-status" class="status-pill is-checking">Checking session</span>
+          <span id="dashboard-session-time">Current session only</span>
+        </div>
+        <div class="dashboard-session-actions">
+          <span id="dashboard-live-status" class="dashboard-live-status is-checking" role="status" aria-live="polite">Connecting live updates</span>
+          <button id="dashboard-refresh" class="dashboard-refresh-button" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 7v5h-5"></path>
+              <path d="M19 12a7 7 0 1 0-2 5"></path>
+            </svg>
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <div class="dashboard-metrics" aria-label="Session analytics">
+        <article class="metric-card metric-joined">
+          <div>
+            <strong id="metric-joined">0</strong>
+            <span>Students Tried / Joined Session</span>
+          </div>
+          <span class="metric-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <circle cx="9" cy="8" r="3"></circle>
+              <path d="M3.5 19v-1.5A5.5 5.5 0 0 1 9 12h.5a5.5 5.5 0 0 1 5.5 5.5V19"></path>
+              <path d="M16 5.3a3 3 0 0 1 0 5.4M17.5 12a5 5 0 0 1 3 4.6V19"></path>
+            </svg>
+          </span>
+        </article>
+
+        <article class="metric-card metric-asking">
+          <div>
+            <strong id="metric-asking">0</strong>
+            <span>Students Asking Request to Present</span>
+          </div>
+          <span class="metric-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M8 11V5.5a1.5 1.5 0 0 1 3 0V10"></path>
+              <path d="M11 9V4.5a1.5 1.5 0 0 1 3 0V10"></path>
+              <path d="M14 9V6a1.5 1.5 0 0 1 3 0v6"></path>
+              <path d="M17 10a1.5 1.5 0 0 1 3 0v4.5A6.5 6.5 0 0 1 13.5 21H12a6 6 0 0 1-4.8-2.4L4 15a1.6 1.6 0 0 1 2.4-2.1L8 14.5V11"></path>
+            </svg>
+          </span>
+        </article>
+
+        <article class="metric-card metric-accepted">
+          <div>
+            <strong id="metric-accepted">0</strong>
+            <span>Accepted by You (Lecturer)</span>
+          </div>
+          <span class="metric-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <rect x="4" y="4" width="16" height="16" rx="4"></rect>
+              <path d="m8.5 12 2.3 2.3 4.8-5"></path>
+            </svg>
+          </span>
+        </article>
+      </div>
+
+      <section id="live-presentation-card" class="live-presentation-card" aria-label="Current live presentation" hidden>
+        <div class="live-presentation-copy">
+          <strong id="live-presentation-title">Casting Live</strong>
+          <span id="live-presentation-detail">Current presenter</span>
+          <span id="live-presentation-next">The next approved presenter starts automatically.</span>
+        </div>
+        <button id="stop-presentation" class="danger-button" type="button">End presentation</button>
+      </section>
+
+      <div class="dashboard-columns">
+        <section class="moderation-panel asking-panel" aria-labelledby="asking-title">
+          <div class="panel-heading">
+            <div class="panel-title-group">
+              <span class="panel-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path d="M8 11V5.5a1.5 1.5 0 0 1 3 0V10"></path>
+                  <path d="M11 9V4.5a1.5 1.5 0 0 1 3 0V10"></path>
+                  <path d="M14 9V6a1.5 1.5 0 0 1 3 0v6"></path>
+                  <path d="M17 10a1.5 1.5 0 0 1 3 0v4.5A6.5 6.5 0 0 1 13.5 21H12a6 6 0 0 1-4.8-2.4L4 15a1.6 1.6 0 0 1 2.4-2.1L8 14.5V11"></path>
+                </svg>
+              </span>
+              <div>
+                <h2 id="asking-title">Asking Request to Present</h2>
+                <p>Choose whom to accept</p>
+              </div>
+            </div>
+            <span id="waiting-count" class="panel-count is-waiting">0 Waiting</span>
+          </div>
+
+          <p class="stage-notice">Accept starts the file immediately when the smartboard is idle. Reject removes the request without presenting it.</p>
+
+          <ul id="pending-list" class="request-list" aria-label="Students waiting to present"></ul>
+          <div id="pending-empty" class="panel-empty">
+            <span class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M8 11V5.5a1.5 1.5 0 0 1 3 0V10"></path>
+                <path d="M11 9V4.5a1.5 1.5 0 0 1 3 0V10"></path>
+                <path d="M14 9V6a1.5 1.5 0 0 1 3 0v6"></path>
+                <path d="M17 10a1.5 1.5 0 0 1 3 0v4.5A6.5 6.5 0 0 1 13.5 21H12a6 6 0 0 1-4.8-2.4L4 15a1.6 1.6 0 0 1 2.4-2.1L8 14.5V11"></path>
+              </svg>
+            </span>
+            <strong id="pending-empty-title">No students are waiting</strong>
+            <p id="pending-empty-copy">A request appears here after a joined student selects a file and chooses Start Presentation.</p>
+          </div>
+        </section>
+
+        <div class="dashboard-approved-column">
+          <section class="moderation-panel approved-panel" aria-labelledby="approved-title">
+            <div class="panel-heading">
+              <div class="panel-title-group">
+                <span class="panel-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
+                    <rect x="4" y="4" width="16" height="16" rx="4"></rect>
+                    <path d="m8.5 12 2.3 2.3 4.8-5"></path>
+                  </svg>
+                </span>
+                <div>
+                  <h2 id="approved-title">Whom You Accepted</h2>
+                  <p>Approved Queue</p>
+                </div>
+              </div>
+              <span id="approved-count" class="panel-count is-approved">0 Accepted</span>
+            </div>
+
+            <p class="stage-notice">The live file is marked Casting Live. The next approved file starts after the lecturer ends the current presentation.</p>
+
+            <ol id="approved-list" class="approved-list" aria-label="Approved presenter queue"></ol>
+            <div id="approved-empty" class="panel-empty">
+              <span class="empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <rect x="4" y="4" width="16" height="16" rx="4"></rect>
+                  <path d="m8.5 12 2.3 2.3 4.8-5"></path>
+                </svg>
+              </span>
+              <strong id="approved-empty-title">No accepted presenters yet</strong>
+              <p id="approved-empty-copy">Students approved by the lecturer will appear here in acceptance order.</p>
+            </div>
+          </section>
+
+          <section class="activity-log" aria-labelledby="activity-title">
+            <span class="activity-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M4 19V9"></path>
+                <path d="M10 19V5"></path>
+                <path d="M16 19v-7"></path>
+                <path d="M22 19H2"></path>
+              </svg>
+            </span>
+            <div>
+              <h2 id="activity-title">Activity Log</h2>
+              <p id="activity-summary">0 total joins (0 Phones + 0 Laptops) · 0 watching, 0 asking, 0 accepted</p>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <footer class="dashboard-footer">
+        <span id="dashboard-updated-at">Waiting for the first update</span>
+        <span>Current-session data · Refresh-safe counts</span>
+      </footer>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/dashboard.js"></script>
+</body>
+</html>

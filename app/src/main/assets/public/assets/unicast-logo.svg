@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-labelledby="title">
+  <title id="title">UniCast</title>
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#2563EB"/>
+      <stop offset="1" stop-color="#4F46E5"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="6" width="42" height="29" rx="7" fill="none" stroke="url(#brand)" stroke-width="3.5"/>
+  <path d="M19 14.5 33 21l-14 6.5z" fill="url(#brand)"/>
+  <path d="M18 39h12M24 35v4" fill="none" stroke="url(#brand)" stroke-width="3.5" stroke-linecap="round"/>
+</svg>
