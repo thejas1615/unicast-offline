@@ -3215,7 +3215,7 @@ button {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   gap: 14px;
   width: min(100%, 1600px);
   height: calc(100svh - 190px);
@@ -3224,6 +3224,7 @@ button {
 }
 
 .presentation-toolbar {
+  order: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3448,13 +3449,13 @@ body.is-presenting .presentation-stage {
 
 body.is-presenting .presentation-toolbar {
   position: absolute;
-  inset: 0 0 auto;
+  inset: auto 0 0;
   z-index: 3;
-  padding: 12px 20px;
+  padding: 20px 20px 14px;
   border: 0;
   border-radius: 0;
   color: #f8fafc;
-  background: linear-gradient(180deg, rgba(11, 18, 32, 0.92), rgba(11, 18, 32, 0));
+  background: linear-gradient(0deg, rgba(11, 18, 32, 0.94), rgba(11, 18, 32, 0));
   box-shadow: none;
 }
 
@@ -3514,6 +3515,7 @@ body.is-presenting .presentation-surface {
   border: 0;
   border-radius: 0;
   box-shadow: none;
+  padding-bottom: 72px;
 }
 
 .student-presentation-card {
