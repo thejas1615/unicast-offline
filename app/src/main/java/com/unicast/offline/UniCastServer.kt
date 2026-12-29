@@ -393,6 +393,27 @@ class UniCastServer(
                     }
                 }
 
+                get("/api/presentation/live/download") {
+                    val session = db.getActiveSession()
+                    val live = session?.let { db.getLivePresentation(it.id) }
+                    if (live == null) {
+                        call.respondError(404, "No presentation is currently live.")
+                        return@get
+                    }
+                    val file = File(uploadsDir, live.storedName)
+                    if (!file.exists()) {
+                        call.respondError(404, "Presentation file not found.")
+                        return@get
+                    }
+                    val safeName = live.originalName.replace("\"", "")
+                    call.response.header(HttpHeaders.CacheControl, "no-store")
+                    call.response.header(
+                        HttpHeaders.ContentDisposition,
+                        "attachment; filename=\"$safeName\""
+                    )
+                    call.respondFile(file)
+                }
+
                 get("/api/presentation/requests/{requestId}/thumbnail") {
                     if (db.getLecturerBySessionToken(call.request.cookies[lecturerCookie]) == null) {
                         call.respondError(401, "Lecturer sign-in required.")
