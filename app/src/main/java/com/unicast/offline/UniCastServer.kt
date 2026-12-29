@@ -393,6 +393,38 @@ class UniCastServer(
                     }
                 }
 
+                get("/api/presentation/requests/{requestId}/thumbnail") {
+                    if (db.getLecturerBySessionToken(call.request.cookies[lecturerCookie]) == null) {
+                        call.respondError(401, "Lecturer sign-in required.")
+                        return@get
+                    }
+                    val reqId = call.parameters["requestId"] ?: ""
+                    val rec = db.getPresentationRequestById(reqId)
+                    if (rec == null) {
+                        call.respondError(404, "Presentation request not found.")
+                        return@get
+                    }
+                    val file = File(uploadsDir, rec.storedName)
+                    if (!file.exists()) {
+                        call.respondError(404, "Uploaded file not found.")
+                        return@get
+                    }
+                    val ext = rec.extension.lowercase(Locale.US)
+                    call.response.header(HttpHeaders.CacheControl, "private, max-age=300")
+                    when (ext) {
+                        ".pdf" -> {
+                            try {
+                                val png = pdfRenderer.renderThumbnailPng(file, rec.id)
+                                call.respondBytes(png, ContentType.Image.PNG)
+                            } catch (e: Exception) {
+                                call.respondError(422, e.message ?: "Unable to render thumbnail.")
+                            }
+                        }
+                        ".png", ".jpg", ".jpeg" -> call.respondFile(file)
+                        else -> call.respondError(404, "No thumbnail available.")
+                    }
+                }
+
                 post("/api/presentation/requests/{requestId}/accept") {
                     if (db.getLecturerBySessionToken(call.request.cookies[lecturerCookie]) == null) {
                         call.respondError(401, "Lecturer sign-in required.")
@@ -474,7 +506,7 @@ class UniCastServer(
                         call.respondError(401, "Lecturer sign-in required.")
                         return@get
                     }
-                    call.respondJson(db.getDashboardSnapshot())
+                    call.respondJson(db.getDashboardSnapshot(uploadsDir, pdfRenderer))
                 }
 
                 // Page routes

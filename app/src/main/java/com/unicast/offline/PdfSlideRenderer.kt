@@ -67,10 +67,49 @@ class PdfSlideRenderer(private val cacheDir: File) {
         }
     }
 
+    fun renderThumbnailPng(pdfFile: File, cacheKey: String): ByteArray = synchronized(lock) {
+        val cacheFile = File(cacheDir, "thumb-$cacheKey.png")
+        if (cacheFile.exists() && cacheFile.length() > 0L) {
+            return cacheFile.readBytes()
+        }
+
+        ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            PdfRenderer(pfd).use { renderer ->
+                if (renderer.pageCount <= 0) {
+                    throw IllegalArgumentException("Empty PDF document.")
+                }
+                renderer.openPage(0).use { page ->
+                    val scale = min(2f, max(0.35f, 420f / page.width.coerceAtLeast(1)))
+                    val width = (page.width * scale).roundToInt().coerceAtLeast(1)
+                    val height = (page.height * scale).roundToInt().coerceAtLeast(1)
+
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    try {
+                        val canvas = Canvas(bitmap)
+                        canvas.drawColor(Color.WHITE)
+                        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+
+                        val out = ByteArrayOutputStream()
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 90, out)
+                        val bytes = out.toByteArray()
+                        try {
+                            cacheDir.mkdirs()
+                            cacheFile.writeBytes(bytes)
+                        } catch (_: Exception) {
+                        }
+                        bytes
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
+            }
+        }
+    }
+
     fun clearSlideImages(cacheKey: String? = null) = synchronized(lock) {
         val files = cacheDir.listFiles() ?: return
         for (f in files) {
-            if (cacheKey == null || f.name.startsWith("$cacheKey-p")) {
+            if (cacheKey == null || f.name.startsWith("$cacheKey-p") || f.name == "thumb-$cacheKey.png") {
                 f.delete()
             }
         }

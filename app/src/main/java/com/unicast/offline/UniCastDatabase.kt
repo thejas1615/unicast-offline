@@ -546,6 +546,10 @@ class UniCastDatabase(context: Context) : SQLiteOpenHelper(context, "unicast.sql
     }
 
     @Synchronized
+    fun getPresentationRequestById(requestId: String): LiveRecord? =
+        queryRequestRows("r.id = ?", arrayOf(requestId), limitSql = "LIMIT 1").firstOrNull()
+
+    @Synchronized
     fun getLivePresentation(sessionId: String): LiveRecord? =
         queryRequestRows("r.session_id = ? AND r.presentation_status = 'live'", arrayOf(sessionId), limitSql = "LIMIT 1").firstOrNull()
 
@@ -688,7 +692,7 @@ class UniCastDatabase(context: Context) : SQLiteOpenHelper(context, "unicast.sql
     }
 
     @Synchronized
-    fun getDashboardSnapshot(): JSONObject {
+    fun getDashboardSnapshot(uploadsDir: File? = null, pdfRenderer: PdfSlideRenderer? = null): JSONObject {
         val session = getActiveSession()
         if (session == null) {
             return JSONObject()
@@ -704,12 +708,39 @@ class UniCastDatabase(context: Context) : SQLiteOpenHelper(context, "unicast.sql
         val live = getLivePresentation(session.id)
         val next = getNextQueuedPresentation(session.id)
 
+        fun fileTypeLabel(ext: String): String = when (ext.lowercase(Locale.US)) {
+            ".pdf" -> "PDF"
+            ".ppt" -> "PPT"
+            ".pptx" -> "PPTX"
+            ".png" -> "PNG"
+            ".jpg", ".jpeg" -> "JPG"
+            ".html" -> "HTML"
+            else -> ext.removePrefix(".").uppercase(Locale.US).ifEmpty { "FILE" }
+        }
+
+        fun resolvePageCount(r: LiveRecord): Any {
+            val ext = r.extension.lowercase(Locale.US)
+            if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".html") return 1
+            if (ext == ".pdf") {
+                if (r.status == "accepted" && r.slideCount > 0) return r.slideCount
+                if (uploadsDir != null && pdfRenderer != null) {
+                    val f = File(uploadsDir, r.storedName)
+                    if (f.exists()) {
+                        return try { pdfRenderer.countPages(f) } catch (_: Exception) { JSONObject.NULL }
+                    }
+                }
+            }
+            return JSONObject.NULL
+        }
+
         fun toDashboardRow(r: LiveRecord): JSONObject {
             val qStatus = when {
                 r.id == live?.id -> "live"
                 r.id == next?.id -> "next"
                 else -> r.presentationStatus
             }
+            val extLower = r.extension.lowercase(Locale.US)
+            val hasThumb = extLower in listOf(".pdf", ".png", ".jpg", ".jpeg")
             return JSONObject()
                 .put("id", r.id)
                 .put("status", r.status)
@@ -730,7 +761,10 @@ class UniCastDatabase(context: Context) : SQLiteOpenHelper(context, "unicast.sql
                     .put("id", r.fileId)
                     .put("name", r.originalName)
                     .put("extension", r.extension)
+                    .put("typeLabel", fileTypeLabel(r.extension))
                     .put("sizeBytes", r.sizeBytes)
+                    .put("pageCount", resolvePageCount(r))
+                    .put("thumbnailUrl", if (hasThumb) "/api/presentation/requests/${r.id}/thumbnail" else JSONObject.NULL)
                     .put("createdAt", r.createdAt))
         }
 
