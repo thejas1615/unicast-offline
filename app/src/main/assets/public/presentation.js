@@ -7,6 +7,10 @@ const presentationPrevious = document.getElementById('presentation-previous');
 const presentationNext = document.getElementById('presentation-next');
 const presentationFrame = document.getElementById('presentation-frame');
 const presentationImage = document.getElementById('presentation-image');
+const presentationVideo = document.getElementById('presentation-video');
+const presentationAudioWrap = document.getElementById('presentation-audio-wrap');
+const presentationAudio = document.getElementById('presentation-audio');
+const presentationAudioTitle = document.getElementById('presentation-audio-title');
 const presentationMessage = document.getElementById('presentation-message');
 const presentationFullscreen = document.getElementById('presentation-fullscreen');
 const presentationStop = document.getElementById('presentation-stop');
@@ -16,11 +20,29 @@ let currentPresentation = null;
 let refreshInFlight = false;
 let renderedKey = '';
 
+function resetMediaPlayers() {
+  if (presentationVideo) {
+    presentationVideo.pause();
+    presentationVideo.hidden = true;
+    presentationVideo.removeAttribute('src');
+    presentationVideo.load();
+  }
+  if (presentationAudio) {
+    presentationAudio.pause();
+    presentationAudio.removeAttribute('src');
+    presentationAudio.load();
+  }
+  if (presentationAudioWrap) {
+    presentationAudioWrap.hidden = true;
+  }
+}
+
 function showMessage(title) {
   presentationFrame.hidden = true;
   presentationFrame.removeAttribute('src');
   presentationImage.hidden = true;
   presentationImage.removeAttribute('src');
+  resetMediaPlayers();
   presentationMessage.hidden = false;
   presentationMessage.replaceChildren();
   const spinner = document.createElement('span');
@@ -50,6 +72,7 @@ function renderPresentation(data) {
     presentationFrame.removeAttribute('src');
     presentationImage.hidden = true;
     presentationImage.removeAttribute('src');
+    resetMediaPlayers();
     presentationMessage.hidden = true;
     return;
   }
@@ -57,14 +80,17 @@ function renderPresentation(data) {
   presentationStudent.textContent = `Presented by ${presentation.studentName} · ${presentation.deviceType === 'phone' ? 'Phone' : 'Laptop'}`;
   presentationFile.textContent = presentation.fileName;
   presentationFile.title = presentation.fileName;
-  presentationSlideStatus.textContent = `Slide ${presentation.currentSlide + 1} of ${presentation.slideCount}`;
+  const isMedia = presentation.contentType === 'video' || presentation.contentType === 'audio';
+  presentationSlideStatus.textContent = isMedia
+    ? (presentation.contentType === 'video' ? 'Video' : 'Audio')
+    : `Slide ${presentation.currentSlide + 1} of ${presentation.slideCount}`;
 
   if (presentationPrevious) {
-    presentationPrevious.hidden = false;
+    presentationPrevious.hidden = isMedia;
     presentationPrevious.disabled = presentation.currentSlide <= 0;
   }
   if (presentationNext) {
-    presentationNext.hidden = false;
+    presentationNext.hidden = isMedia;
     presentationNext.disabled = presentation.currentSlide + 1 >= presentation.slideCount;
   }
 
@@ -74,6 +100,37 @@ function renderPresentation(data) {
   }
   renderedKey = contentKey;
   showMessage('Loading presentation…');
+
+  if (presentation.contentType === 'video' && presentationVideo) {
+    presentationFrame.hidden = true;
+    presentationImage.hidden = true;
+    if (presentationAudioWrap) presentationAudioWrap.hidden = true;
+    presentationVideo.hidden = false;
+    presentationVideo.src = `${presentation.contentUrl}?id=${encodeURIComponent(presentation.id)}`;
+    presentationVideo.addEventListener('loadeddata', () => {
+      if (currentPresentation?.id === presentation.id) {
+        presentationMessage.hidden = true;
+      }
+    }, { once: true });
+    presentationVideo.addEventListener('error', () => {
+      renderedKey = '';
+      showMessage('This video format could not be played in this browser.');
+    }, { once: true });
+    presentationVideo.play().catch(() => {});
+    return;
+  }
+
+  if (presentation.contentType === 'audio' && presentationAudio && presentationAudioWrap) {
+    presentationFrame.hidden = true;
+    presentationImage.hidden = true;
+    if (presentationVideo) presentationVideo.hidden = true;
+    presentationAudioWrap.hidden = false;
+    if (presentationAudioTitle) presentationAudioTitle.textContent = presentation.fileName;
+    presentationAudio.src = `${presentation.contentUrl}?id=${encodeURIComponent(presentation.id)}`;
+    presentationMessage.hidden = true;
+    presentationAudio.play().catch(() => {});
+    return;
+  }
 
   // PDF slides arrive as images from the server. A Smart TV browser cannot show
   // a PDF file, so the screen must never wait for a PDF viewer.
@@ -172,11 +229,16 @@ async function syncLecturerControls() {
 
 window.syncLecturerControls = syncLecturerControls;
 
-async function endPresentation() {
+async function endPresentation(deleteFile = false) {
   presentationStop.disabled = true;
 
   try {
-    const response = await fetch('/api/presentation/stop', { method: 'POST' });
+    resetMediaPlayers();
+    const response = await fetch('/api/presentation/stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deleteFile: Boolean(deleteFile) })
+    });
 
     if (!response.ok) {
       throw new Error('The presentation could not be ended. Try again.');
@@ -265,8 +327,8 @@ function openEndPresentationModal() {
         </div>
         <p id="end-modal-status" class="end-presentation-status" hidden></p>
         <div class="end-presentation-actions">
-          <button id="end-modal-save" type="button" class="pill-button is-primary">Save Document to Device</button>
-          <button id="end-modal-confirm" type="button" class="pill-button is-danger">End Presentation</button>
+          <button id="end-modal-save" type="button" class="pill-button is-primary">1. Save the File</button>
+          <button id="end-modal-confirm" type="button" class="pill-button is-danger">2. Delete and Close</button>
           <button id="end-modal-cancel" type="button" class="pill-button is-quiet">Cancel</button>
         </div>
       </div>
@@ -299,7 +361,7 @@ function openEndPresentationModal() {
 
     endModalElement.querySelector('#end-modal-confirm').addEventListener('click', () => {
       endModalElement.hidden = true;
-      void endPresentation();
+      void endPresentation(true);
     });
 
     document.addEventListener('keydown', (event) => {

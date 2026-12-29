@@ -145,9 +145,19 @@ function formatRequestTime(iso) {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
+function isVideoExt(ext) {
+  return ext === '.mp4' || ext === '.webm';
+}
+
+function isAudioExt(ext) {
+  return ext === '.mp3' || ext === '.wav' || ext === '.m4a' || ext === '.ogg';
+}
+
 function formatPageLabel(file) {
   const ext = String(file.extension ?? '').toLowerCase();
   const count = Number(file.pageCount);
+  if (isVideoExt(ext)) return 'Video';
+  if (isAudioExt(ext)) return 'Audio';
   if (ext === '.png' || ext === '.jpg' || ext === '.jpeg') return '1 image';
   if (ext === '.html') return 'Web slide';
   if (Number.isInteger(count) && count > 0) {
@@ -166,12 +176,24 @@ function thumbnailPageUrl(baseUrl, page) {
   return `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}page=${page}`;
 }
 
+function stopPreviewModalMedia(modal) {
+  if (!modal) return;
+  const vid = modal.querySelector('#thumb-modal-video');
+  const aud = modal.querySelector('#thumb-modal-audio');
+  if (vid) { vid.pause(); vid.removeAttribute('src'); vid.load(); }
+  if (aud) { aud.pause(); aud.removeAttribute('src'); aud.load(); }
+}
+
 function updatePreviewModal() {
   const modal = document.getElementById('request-thumb-modal');
   if (!modal || !activePreviewState) return;
   const { request, pageCount, typeLabel, pageLabel, sizeLabel } = activePreviewState;
+  const ext = String(request.file.extension ?? '').toLowerCase();
   const page = activePreviewState.page;
   const img = modal.querySelector('#thumb-modal-img');
+  const vid = modal.querySelector('#thumb-modal-video');
+  const audWrap = modal.querySelector('#thumb-modal-audio-wrap');
+  const aud = modal.querySelector('#thumb-modal-audio');
   const nav = modal.querySelector('#thumb-modal-nav');
   const prevBtn = modal.querySelector('#thumb-modal-prev');
   const nextBtn = modal.querySelector('#thumb-modal-next');
@@ -179,15 +201,31 @@ function updatePreviewModal() {
 
   modal.querySelector('#thumb-modal-title').textContent = request.file.name;
   modal.querySelector('#thumb-modal-sub').textContent = `${request.student.name} · ${typeLabel} · ${pageLabel} · ${sizeLabel}`;
-  img.src = thumbnailPageUrl(request.file.thumbnailUrl, page);
 
-  if (pageCount > 1) {
-    nav.hidden = false;
-    status.textContent = `Page ${page} of ${pageCount}`;
-    prevBtn.disabled = page <= 1;
-    nextBtn.disabled = page >= pageCount;
-  } else {
+  stopPreviewModalMedia(modal);
+  img.hidden = true;
+  vid.hidden = true;
+  audWrap.hidden = true;
+
+  if (isVideoExt(ext)) {
+    vid.hidden = false;
+    vid.src = request.file.thumbnailUrl;
     nav.hidden = true;
+  } else if (isAudioExt(ext)) {
+    audWrap.hidden = false;
+    aud.src = request.file.thumbnailUrl;
+    nav.hidden = true;
+  } else {
+    img.hidden = false;
+    img.src = thumbnailPageUrl(request.file.thumbnailUrl, page);
+    if (pageCount > 1) {
+      nav.hidden = false;
+      status.textContent = `Page ${page} of ${pageCount}`;
+      prevBtn.disabled = page <= 1;
+      nextBtn.disabled = page >= pageCount;
+    } else {
+      nav.hidden = true;
+    }
   }
 }
 
@@ -204,7 +242,12 @@ function openThumbnailPreview(request, pageCount, typeLabel, pageLabel, sizeLabe
           <button id="thumb-modal-close" type="button" class="pill-button is-quiet">Close</button>
         </div>
         <div class="request-thumb-modal-body">
-          <img id="thumb-modal-img" alt="Document preview">
+          <img id="thumb-modal-img" alt="Document preview" hidden>
+          <video id="thumb-modal-video" class="thumb-modal-video" controls playsinline hidden></video>
+          <div id="thumb-modal-audio-wrap" class="thumb-modal-audio-wrap" hidden>
+            <div class="presentation-audio-icon" aria-hidden="true">♪</div>
+            <audio id="thumb-modal-audio" controls></audio>
+          </div>
         </div>
         <div class="request-thumb-modal-foot">
           <div id="thumb-modal-nav" class="request-thumb-modal-nav">
@@ -219,12 +262,14 @@ function openThumbnailPreview(request, pageCount, typeLabel, pageLabel, sizeLabe
         </div>
       </div>
     `;
-    modal.addEventListener('click', (event) => {
-      if (event.target === modal) modal.hidden = true;
-    });
-    modal.querySelector('#thumb-modal-close').addEventListener('click', () => {
+    const closeModal = () => {
+      stopPreviewModalMedia(modal);
       modal.hidden = true;
+    };
+    modal.addEventListener('click', (event) => {
+      if (event.target === modal) closeModal();
     });
+    modal.querySelector('#thumb-modal-close').addEventListener('click', closeModal);
     modal.querySelector('#thumb-modal-prev').addEventListener('click', () => {
       if (!activePreviewState || activePreviewState.page <= 1) return;
       activePreviewState.page -= 1;
@@ -241,20 +286,20 @@ function openThumbnailPreview(request, pageCount, typeLabel, pageLabel, sizeLabe
       if (!activePreviewState) return;
       const reqId = activePreviewState.request.id;
       const btns = [modal.querySelector('#thumb-modal-accept'), modal.querySelector('#thumb-modal-reject')];
-      modal.hidden = true;
+      closeModal();
       void moderateRequest(reqId, 'accept', btns);
     });
     modal.querySelector('#thumb-modal-reject').addEventListener('click', () => {
       if (!activePreviewState) return;
       const reqId = activePreviewState.request.id;
       const btns = [modal.querySelector('#thumb-modal-accept'), modal.querySelector('#thumb-modal-reject')];
-      modal.hidden = true;
+      closeModal();
       void moderateRequest(reqId, 'reject', btns);
     });
     document.addEventListener('keydown', (event) => {
       if (modal.hidden || !activePreviewState) return;
       if (event.key === 'Escape') {
-        modal.hidden = true;
+        closeModal();
       } else if (event.key === 'ArrowLeft' && activePreviewState.page > 1) {
         activePreviewState.page -= 1;
         requestPreviewPages.set(activePreviewState.request.id, activePreviewState.page);
@@ -300,7 +345,33 @@ function buildRequestItem(request) {
   const thumb = document.createElement('div');
   thumb.className = `request-thumb is-type-${typeLabel.toLowerCase()}`;
 
-  if (request.file.thumbnailUrl) {
+  if (request.file.thumbnailUrl && isVideoExt(ext)) {
+    const vid = document.createElement('video');
+    vid.className = 'request-thumb-img';
+    vid.src = `${request.file.thumbnailUrl}#t=0.5`;
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.preload = 'metadata';
+    const playTag = document.createElement('span');
+    playTag.className = 'request-thumb-media-badge';
+    playTag.textContent = `▶ ${typeLabel}`;
+    thumb.title = 'Click to preview video';
+    thumb.classList.add('is-clickable');
+    thumb.addEventListener('click', () => {
+      openThumbnailPreview(request, 1, typeLabel, pageLabel, sizeLabel, 1);
+    });
+    thumb.append(vid, playTag);
+  } else if (request.file.thumbnailUrl && isAudioExt(ext)) {
+    const badge = document.createElement('span');
+    badge.className = 'request-thumb-fallback';
+    badge.textContent = `♪ ${typeLabel}`;
+    thumb.title = 'Click to listen before accepting';
+    thumb.classList.add('is-clickable');
+    thumb.addEventListener('click', () => {
+      openThumbnailPreview(request, 1, typeLabel, pageLabel, sizeLabel, 1);
+    });
+    thumb.append(badge);
+  } else if (request.file.thumbnailUrl) {
     let currentPage = Math.min(pageCount, Math.max(1, requestPreviewPages.get(request.id) ?? 1));
     const img = document.createElement('img');
     img.className = 'request-thumb-img';
@@ -415,7 +486,33 @@ function buildRequestItem(request) {
 
   const actions = document.createElement('div');
   actions.className = 'request-item-actions';
-  if (request.file.thumbnailUrl) {
+  if (request.file.thumbnailUrl && isVideoExt(ext)) {
+    const vid = document.createElement('video');
+    vid.className = 'request-thumb-img';
+    vid.src = `${request.file.thumbnailUrl}#t=0.5`;
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.preload = 'metadata';
+    const playTag = document.createElement('span');
+    playTag.className = 'request-thumb-media-badge';
+    playTag.textContent = `▶ ${typeLabel}`;
+    thumb.title = 'Click to preview video';
+    thumb.classList.add('is-clickable');
+    thumb.addEventListener('click', () => {
+      openThumbnailPreview(request, 1, typeLabel, pageLabel, sizeLabel, 1);
+    });
+    thumb.append(vid, playTag);
+  } else if (request.file.thumbnailUrl && isAudioExt(ext)) {
+    const badge = document.createElement('span');
+    badge.className = 'request-thumb-fallback';
+    badge.textContent = `♪ ${typeLabel}`;
+    thumb.title = 'Click to listen before accepting';
+    thumb.classList.add('is-clickable');
+    thumb.addEventListener('click', () => {
+      openThumbnailPreview(request, 1, typeLabel, pageLabel, sizeLabel, 1);
+    });
+    thumb.append(badge);
+  } else if (request.file.thumbnailUrl) {
     const previewBtn = document.createElement('button');
     previewBtn.className = 'moderation-preview is-view';
     previewBtn.type = 'button';

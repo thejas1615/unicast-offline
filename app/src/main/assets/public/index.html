@@ -139,6 +139,14 @@
       <div id="presentation-surface" class="presentation-surface" aria-live="polite">
         <iframe id="presentation-frame" class="presentation-frame" title="Live presentation content" hidden></iframe>
         <img id="presentation-image" class="presentation-image" alt="Live presentation slide" hidden>
+        <video id="presentation-video" class="presentation-video" controls playsinline hidden></video>
+        <div id="presentation-audio-wrap" class="presentation-audio-wrap" hidden>
+          <div class="presentation-audio-card">
+            <div class="presentation-audio-icon" aria-hidden="true">♪</div>
+            <strong id="presentation-audio-title">Audio Presentation</strong>
+            <audio id="presentation-audio" class="presentation-audio" controls></audio>
+          </div>
+        </div>
         <div id="presentation-message" class="presentation-message" role="status">
           <span class="dashboard-spinner" aria-hidden="true"></span>
           <strong>Loading presentation…</strong>

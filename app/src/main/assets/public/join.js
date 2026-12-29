@@ -92,7 +92,7 @@ let presentationRequests = [];
 let activePresentationRequest = null;
 let slideUpdateInFlight = false;
 let selectedFileId = '';
-let uploadLimits = { maxFileSizeBytes: 50 * 1024 * 1024, maxFiles: 10, maxTotalSizeBytes: 100 * 1024 * 1024 };
+let uploadLimits = { maxFileSizeBytes: 150 * 1024 * 1024, maxFiles: 10, maxTotalSizeBytes: 250 * 1024 * 1024 };
 let isUploading = false;
 let uploadViewActive = false;
 const scanCanvas = document.createElement('canvas');
@@ -334,7 +334,7 @@ function showWorkspaceNotice(message) {
 }
 
 function validateUploadQueue(files) {
-  const supported = new Set(['pdf', 'ppt', 'pptx', 'html', 'png', 'jpg', 'jpeg']);
+  const supported = new Set(['pdf', 'ppt', 'pptx', 'html', 'png', 'jpg', 'jpeg', 'mp4', 'webm', 'mp3', 'wav', 'm4a', 'ogg']);
 
   if (files.length === 0) {
     return 'Choose at least one file to upload.';
@@ -354,13 +354,13 @@ function validateUploadQueue(files) {
   for (const file of files) {
     const extension = file.name.includes('.') ? file.name.split('.').at(-1).toLowerCase() : '';
     if (!supported.has(extension)) {
-      return `${file.name}: unsupported type. Choose PDF, PPT, PPTX, HTML, PNG, JPG or JPEG.`;
+      return `${file.name}: unsupported type. Choose PDF, PPT, PPTX, MP4, WEBM, MP3, WAV, M4A, OGG, HTML, PNG or JPG.`;
     }
     if (file.size === 0) {
       return `${file.name}: empty files cannot be uploaded.`;
     }
     if (file.size > uploadLimits.maxFileSizeBytes) {
-      return `${file.name}: each file must be 50 MB or smaller.`;
+      return `${file.name}: each file must be ${Math.round(uploadLimits.maxFileSizeBytes / (1024 * 1024))} MB or smaller.`;
     }
   }
 
