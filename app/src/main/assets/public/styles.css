@@ -3995,7 +3995,7 @@ body.is-presenting .presentation-surface {
 }
 
 .request-panel {
-  width: min(100%, 660px);
+  width: min(100%, 720px);
   margin-top: 24px;
   padding: 16px 18px;
   border: 1px solid #bfdbfe;
@@ -4044,9 +4044,9 @@ body.is-presenting .presentation-surface {
 
 .request-item {
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr) auto;
+  grid-template-columns: 140px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 13px;
@@ -4056,11 +4056,11 @@ body.is-presenting .presentation-surface {
 .request-thumb {
   display: grid;
   place-items: center;
-  width: 84px;
-  height: 60px;
+  width: 140px;
+  height: 96px;
   overflow: hidden;
   border: 1px solid #cbd5e1;
-  border-radius: 9px;
+  border-radius: 10px;
   background: #ffffff;
   flex-shrink: 0;
 }
@@ -4222,7 +4222,11 @@ body.is-presenting .presentation-surface {
 
 @media (max-width: 600px) {
   .request-item {
-    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-columns: 108px minmax(0, 1fr);
+  }
+  .request-thumb {
+    width: 108px;
+    height: 74px;
   }
   .request-item-actions {
     grid-column: 1 / -1;
