@@ -157,7 +157,41 @@ function formatPageLabel(file) {
   return 'Document';
 }
 
-function openThumbnailPreview(url, title, subtitle) {
+const requestPreviewPages = new Map();
+let activePreviewState = null;
+
+function thumbnailPageUrl(baseUrl, page) {
+  if (!baseUrl) return '';
+  if (!page || page <= 1) return baseUrl;
+  return `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}page=${page}`;
+}
+
+function updatePreviewModal() {
+  const modal = document.getElementById('request-thumb-modal');
+  if (!modal || !activePreviewState) return;
+  const { request, pageCount, typeLabel, pageLabel, sizeLabel } = activePreviewState;
+  const page = activePreviewState.page;
+  const img = modal.querySelector('#thumb-modal-img');
+  const nav = modal.querySelector('#thumb-modal-nav');
+  const prevBtn = modal.querySelector('#thumb-modal-prev');
+  const nextBtn = modal.querySelector('#thumb-modal-next');
+  const status = modal.querySelector('#thumb-modal-page-status');
+
+  modal.querySelector('#thumb-modal-title').textContent = request.file.name;
+  modal.querySelector('#thumb-modal-sub').textContent = `${request.student.name} · ${typeLabel} · ${pageLabel} · ${sizeLabel}`;
+  img.src = thumbnailPageUrl(request.file.thumbnailUrl, page);
+
+  if (pageCount > 1) {
+    nav.hidden = false;
+    status.textContent = `Page ${page} of ${pageCount}`;
+    prevBtn.disabled = page <= 1;
+    nextBtn.disabled = page >= pageCount;
+  } else {
+    nav.hidden = true;
+  }
+}
+
+function openThumbnailPreview(request, pageCount, typeLabel, pageLabel, sizeLabel, startPage = 1) {
   let modal = document.getElementById('request-thumb-modal');
   if (!modal) {
     modal = document.createElement('div');
@@ -169,7 +203,20 @@ function openThumbnailPreview(url, title, subtitle) {
           <div><strong id="thumb-modal-title"></strong><span id="thumb-modal-sub"></span></div>
           <button id="thumb-modal-close" type="button" class="pill-button is-quiet">Close</button>
         </div>
-        <img id="thumb-modal-img" alt="Document preview">
+        <div class="request-thumb-modal-body">
+          <img id="thumb-modal-img" alt="Document preview">
+        </div>
+        <div class="request-thumb-modal-foot">
+          <div id="thumb-modal-nav" class="request-thumb-modal-nav">
+            <button id="thumb-modal-prev" type="button" class="pill-button is-quiet">‹ Prev</button>
+            <span id="thumb-modal-page-status" class="request-thumb-modal-status">Page 1 of 1</span>
+            <button id="thumb-modal-next" type="button" class="pill-button is-quiet">Next ›</button>
+          </div>
+          <div class="request-thumb-modal-actions">
+            <button id="thumb-modal-accept" type="button" class="moderation-preview is-accept">Accept</button>
+            <button id="thumb-modal-reject" type="button" class="moderation-preview is-reject">Reject</button>
+          </div>
+        </div>
       </div>
     `;
     modal.addEventListener('click', (event) => {
@@ -178,14 +225,60 @@ function openThumbnailPreview(url, title, subtitle) {
     modal.querySelector('#thumb-modal-close').addEventListener('click', () => {
       modal.hidden = true;
     });
+    modal.querySelector('#thumb-modal-prev').addEventListener('click', () => {
+      if (!activePreviewState || activePreviewState.page <= 1) return;
+      activePreviewState.page -= 1;
+      requestPreviewPages.set(activePreviewState.request.id, activePreviewState.page);
+      updatePreviewModal();
+    });
+    modal.querySelector('#thumb-modal-next').addEventListener('click', () => {
+      if (!activePreviewState || activePreviewState.page >= activePreviewState.pageCount) return;
+      activePreviewState.page += 1;
+      requestPreviewPages.set(activePreviewState.request.id, activePreviewState.page);
+      updatePreviewModal();
+    });
+    modal.querySelector('#thumb-modal-accept').addEventListener('click', () => {
+      if (!activePreviewState) return;
+      const reqId = activePreviewState.request.id;
+      const btns = [modal.querySelector('#thumb-modal-accept'), modal.querySelector('#thumb-modal-reject')];
+      modal.hidden = true;
+      void moderateRequest(reqId, 'accept', btns);
+    });
+    modal.querySelector('#thumb-modal-reject').addEventListener('click', () => {
+      if (!activePreviewState) return;
+      const reqId = activePreviewState.request.id;
+      const btns = [modal.querySelector('#thumb-modal-accept'), modal.querySelector('#thumb-modal-reject')];
+      modal.hidden = true;
+      void moderateRequest(reqId, 'reject', btns);
+    });
     document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !modal.hidden) modal.hidden = true;
+      if (modal.hidden || !activePreviewState) return;
+      if (event.key === 'Escape') {
+        modal.hidden = true;
+      } else if (event.key === 'ArrowLeft' && activePreviewState.page > 1) {
+        activePreviewState.page -= 1;
+        requestPreviewPages.set(activePreviewState.request.id, activePreviewState.page);
+        updatePreviewModal();
+      } else if (event.key === 'ArrowRight' && activePreviewState.page < activePreviewState.pageCount) {
+        activePreviewState.page += 1;
+        requestPreviewPages.set(activePreviewState.request.id, activePreviewState.page);
+        updatePreviewModal();
+      }
     });
     document.body.append(modal);
   }
-  modal.querySelector('#thumb-modal-title').textContent = title;
-  modal.querySelector('#thumb-modal-sub').textContent = subtitle;
-  modal.querySelector('#thumb-modal-img').src = url;
+
+  modal.querySelector('#thumb-modal-accept').disabled = false;
+  modal.querySelector('#thumb-modal-reject').disabled = false;
+  activePreviewState = {
+    request,
+    pageCount: Math.max(1, pageCount),
+    typeLabel,
+    pageLabel,
+    sizeLabel,
+    page: Math.min(Math.max(1, startPage), Math.max(1, pageCount))
+  };
+  updatePreviewModal();
   modal.hidden = false;
 }
 
@@ -195,6 +288,9 @@ function buildRequestItem(request) {
 
   const ext = String(request.file.extension ?? '').toLowerCase();
   const typeLabel = request.file.typeLabel || ext.replace(/^\./, '').toUpperCase() || 'FILE';
+  const pageCount = ext === '.pdf' && Number.isInteger(Number(request.file.pageCount)) && Number(request.file.pageCount) > 0
+    ? Number(request.file.pageCount)
+    : 1;
   const pageLabel = formatPageLabel(request.file);
   const sizeLabel = formatFileSize(request.file.sizeBytes);
   const deviceLabel = request.student.deviceType === 'phone' ? 'Phone' : 'Laptop';
@@ -204,10 +300,11 @@ function buildRequestItem(request) {
   thumb.className = `request-thumb is-type-${typeLabel.toLowerCase()}`;
 
   if (request.file.thumbnailUrl) {
+    let currentPage = Math.min(pageCount, Math.max(1, requestPreviewPages.get(request.id) ?? 1));
     const img = document.createElement('img');
     img.className = 'request-thumb-img';
-    img.src = request.file.thumbnailUrl;
-    img.alt = `Preview of ${request.file.name}`;
+    img.src = thumbnailPageUrl(request.file.thumbnailUrl, currentPage);
+    img.alt = `Preview of ${request.file.name}, page ${currentPage}`;
     img.loading = 'lazy';
     img.addEventListener('error', () => {
       thumb.replaceChildren();
@@ -216,16 +313,63 @@ function buildRequestItem(request) {
       fallback.textContent = typeLabel;
       thumb.append(fallback);
     });
-    thumb.title = 'Click to enlarge preview';
+    thumb.title = pageCount > 1
+      ? 'Use ‹ › to flip pages or click to inspect full preview'
+      : 'Click to enlarge preview';
     thumb.classList.add('is-clickable');
-    thumb.addEventListener('click', () => {
-      openThumbnailPreview(
-        request.file.thumbnailUrl,
-        request.file.name,
-        `${request.student.name} · ${typeLabel} · ${pageLabel} · ${sizeLabel}`
-      );
+    img.addEventListener('click', () => {
+      openThumbnailPreview(request, pageCount, typeLabel, pageLabel, sizeLabel, currentPage);
     });
     thumb.append(img);
+
+    if (pageCount > 1) {
+      const pager = document.createElement('div');
+      pager.className = 'request-thumb-pager';
+      const prev = document.createElement('button');
+      prev.type = 'button';
+      prev.className = 'request-thumb-nav';
+      prev.textContent = '‹';
+      prev.setAttribute('aria-label', 'Previous page preview');
+      const label = document.createElement('span');
+      label.className = 'request-thumb-page';
+      const next = document.createElement('button');
+      next.type = 'button';
+      next.className = 'request-thumb-nav';
+      next.textContent = '›';
+      next.setAttribute('aria-label', 'Next page preview');
+
+      const syncThumbPage = () => {
+        requestPreviewPages.set(request.id, currentPage);
+        img.src = thumbnailPageUrl(request.file.thumbnailUrl, currentPage);
+        img.alt = `Preview of ${request.file.name}, page ${currentPage}`;
+        label.textContent = `${currentPage}/${pageCount}`;
+        prev.disabled = currentPage <= 1;
+        next.disabled = currentPage >= pageCount;
+      };
+
+      prev.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (currentPage > 1) {
+          currentPage -= 1;
+          syncThumbPage();
+        }
+      });
+      next.addEventListener('click', (event) => {
+        event.stopPropagation();
+        if (currentPage < pageCount) {
+          currentPage += 1;
+          syncThumbPage();
+        }
+      });
+      label.addEventListener('click', (event) => {
+        event.stopPropagation();
+        openThumbnailPreview(request, pageCount, typeLabel, pageLabel, sizeLabel, currentPage);
+      });
+
+      syncThumbPage();
+      pager.append(prev, label, next);
+      thumb.append(pager);
+    }
   } else {
     const fallback = document.createElement('span');
     fallback.className = 'request-thumb-fallback';
