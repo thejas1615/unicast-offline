@@ -130,17 +130,143 @@ function hideRequestPanel() {
   requestError.hidden = true;
 }
 
+function formatFileSize(bytes) {
+  const value = Number(bytes);
+  if (!Number.isFinite(value) || value <= 0) return '0 B';
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(value < 10240 ? 1 : 0)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatRequestTime(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+function formatPageLabel(file) {
+  const ext = String(file.extension ?? '').toLowerCase();
+  const count = Number(file.pageCount);
+  if (ext === '.png' || ext === '.jpg' || ext === '.jpeg') return '1 image';
+  if (ext === '.html') return 'Web slide';
+  if (Number.isInteger(count) && count > 0) {
+    return `${count} ${count === 1 ? 'page' : 'pages'}`;
+  }
+  if (ext === '.ppt' || ext === '.pptx') return 'PowerPoint deck';
+  return 'Document';
+}
+
+function openThumbnailPreview(url, title, subtitle) {
+  let modal = document.getElementById('request-thumb-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'request-thumb-modal';
+    modal.className = 'request-thumb-modal';
+    modal.innerHTML = `
+      <div class="request-thumb-modal-card" role="dialog" aria-modal="true">
+        <div class="request-thumb-modal-head">
+          <div><strong id="thumb-modal-title"></strong><span id="thumb-modal-sub"></span></div>
+          <button id="thumb-modal-close" type="button" class="pill-button is-quiet">Close</button>
+        </div>
+        <img id="thumb-modal-img" alt="Document preview">
+      </div>
+    `;
+    modal.addEventListener('click', (event) => {
+      if (event.target === modal) modal.hidden = true;
+    });
+    modal.querySelector('#thumb-modal-close').addEventListener('click', () => {
+      modal.hidden = true;
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !modal.hidden) modal.hidden = true;
+    });
+    document.body.append(modal);
+  }
+  modal.querySelector('#thumb-modal-title').textContent = title;
+  modal.querySelector('#thumb-modal-sub').textContent = subtitle;
+  modal.querySelector('#thumb-modal-img').src = url;
+  modal.hidden = false;
+}
+
 function buildRequestItem(request) {
   const item = document.createElement('li');
   item.className = 'request-item';
 
+  const ext = String(request.file.extension ?? '').toLowerCase();
+  const typeLabel = request.file.typeLabel || ext.replace(/^\./, '').toUpperCase() || 'FILE';
+  const pageLabel = formatPageLabel(request.file);
+  const sizeLabel = formatFileSize(request.file.sizeBytes);
+  const deviceLabel = request.student.deviceType === 'phone' ? 'Phone' : 'Laptop';
+  const timeLabel = formatRequestTime(request.createdAt);
+
+  const thumb = document.createElement('div');
+  thumb.className = `request-thumb is-type-${typeLabel.toLowerCase()}`;
+
+  if (request.file.thumbnailUrl) {
+    const img = document.createElement('img');
+    img.className = 'request-thumb-img';
+    img.src = request.file.thumbnailUrl;
+    img.alt = `Preview of ${request.file.name}`;
+    img.loading = 'lazy';
+    img.addEventListener('error', () => {
+      thumb.replaceChildren();
+      const fallback = document.createElement('span');
+      fallback.className = 'request-thumb-fallback';
+      fallback.textContent = typeLabel;
+      thumb.append(fallback);
+    });
+    thumb.title = 'Click to enlarge preview';
+    thumb.classList.add('is-clickable');
+    thumb.addEventListener('click', () => {
+      openThumbnailPreview(
+        request.file.thumbnailUrl,
+        request.file.name,
+        `${request.student.name} · ${typeLabel} · ${pageLabel} · ${sizeLabel}`
+      );
+    });
+    thumb.append(img);
+  } else {
+    const fallback = document.createElement('span');
+    fallback.className = 'request-thumb-fallback';
+    fallback.textContent = typeLabel;
+    thumb.append(fallback);
+  }
+
   const copy = document.createElement('div');
   copy.className = 'request-item-copy';
+
+  const headRow = document.createElement('div');
+  headRow.className = 'request-item-student-row';
   const name = document.createElement('strong');
   name.textContent = request.student.name;
+  const studentMeta = document.createElement('span');
+  studentMeta.className = 'request-student-meta';
+  studentMeta.textContent = timeLabel ? `${deviceLabel} · ${timeLabel}` : deviceLabel;
+  headRow.append(name, studentMeta);
+
   const file = document.createElement('span');
+  file.className = 'request-file-title';
   file.textContent = request.file.name;
-  copy.append(name, file);
+  file.title = request.file.name;
+
+  const details = document.createElement('div');
+  details.className = 'request-file-details';
+
+  const typeChip = document.createElement('span');
+  typeChip.className = `request-detail-chip is-type is-type-${typeLabel.toLowerCase()}`;
+  typeChip.textContent = typeLabel;
+
+  const pageChip = document.createElement('span');
+  pageChip.className = 'request-detail-chip';
+  pageChip.textContent = pageLabel;
+
+  const sizeChip = document.createElement('span');
+  sizeChip.className = 'request-detail-chip';
+  sizeChip.textContent = sizeLabel;
+
+  details.append(typeChip, pageChip, sizeChip);
+  copy.append(headRow, file, details);
 
   const actions = document.createElement('div');
   actions.className = 'request-item-actions';
@@ -158,7 +284,7 @@ function buildRequestItem(request) {
   reject.addEventListener('click', () => void moderateRequest(request.id, 'reject', [accept, reject]));
   actions.append(accept, reject);
 
-  item.append(copy, actions);
+  item.append(thumb, copy, actions);
   return item;
 }
 
