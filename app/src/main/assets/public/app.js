@@ -288,7 +288,8 @@ function buildRequestItem(request) {
 
   const ext = String(request.file.extension ?? '').toLowerCase();
   const typeLabel = request.file.typeLabel || ext.replace(/^\./, '').toUpperCase() || 'FILE';
-  const pageCount = ext === '.pdf' && Number.isInteger(Number(request.file.pageCount)) && Number(request.file.pageCount) > 0
+  const isMultiPageType = ext === '.pdf' || ext === '.ppt' || ext === '.pptx';
+  const pageCount = isMultiPageType && Number.isInteger(Number(request.file.pageCount)) && Number(request.file.pageCount) > 0
     ? Number(request.file.pageCount)
     : 1;
   const pageLabel = formatPageLabel(request.file);
@@ -414,6 +415,18 @@ function buildRequestItem(request) {
 
   const actions = document.createElement('div');
   actions.className = 'request-item-actions';
+  if (request.file.thumbnailUrl) {
+    const previewBtn = document.createElement('button');
+    previewBtn.className = 'moderation-preview is-view';
+    previewBtn.type = 'button';
+    previewBtn.textContent = 'Preview';
+    previewBtn.setAttribute('aria-label', `Preview ${request.file.name}`);
+    previewBtn.addEventListener('click', () => {
+      const activePage = Math.min(pageCount, Math.max(1, requestPreviewPages.get(request.id) ?? 1));
+      openThumbnailPreview(request, pageCount, typeLabel, pageLabel, sizeLabel, activePage);
+    });
+    actions.append(previewBtn);
+  }
   const accept = document.createElement('button');
   accept.className = 'moderation-preview is-accept';
   accept.type = 'button';

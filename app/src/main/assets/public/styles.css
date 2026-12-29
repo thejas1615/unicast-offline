@@ -4123,7 +4123,8 @@ body.is-presenting .presentation-surface {
 .request-thumb-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  background: #f8fafc;
   display: block;
 }
 
@@ -4213,6 +4214,16 @@ body.is-presenting .presentation-surface {
   display: flex;
   flex: 0 0 auto;
   gap: 6px;
+}
+
+.moderation-preview.is-view {
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.moderation-preview.is-view:hover:not(:disabled) {
+  background: #dbeafe;
 }
 
 .request-thumb-modal {
