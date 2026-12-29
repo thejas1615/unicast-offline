@@ -484,6 +484,8 @@ class UniCastDatabase(context: Context) : SQLiteOpenHelper(context, "unicast.sql
             get() = when (extension.lowercase(Locale.US)) {
                 ".pdf" -> "pdf"
                 ".html" -> "html"
+                ".mp4", ".webm" -> "video"
+                ".mp3", ".wav", ".m4a", ".ogg" -> "audio"
                 else -> "image"
             }
 
@@ -650,7 +652,7 @@ class UniCastDatabase(context: Context) : SQLiteOpenHelper(context, "unicast.sql
     }
 
     @Synchronized
-    fun stopCurrentPresentation(pdfRenderer: PdfSlideRenderer): LiveRecord? {
+    fun stopCurrentPresentation(pdfRenderer: PdfSlideRenderer, uploadsDir: File? = null, deleteFile: Boolean = false): LiveRecord? {
         val session = getActiveSession() ?: throw ApiException(404, "No classroom session is active.")
         val live = getLivePresentation(session.id) ?: return null
         val now = nowIso()
@@ -662,6 +664,9 @@ class UniCastDatabase(context: Context) : SQLiteOpenHelper(context, "unicast.sql
         }
         writableDatabase.update("presentation_requests", doneCv, "id = ?", arrayOf(live.id))
         pdfRenderer.clearSlideImages(live.id)
+        if (deleteFile && uploadsDir != null) {
+            try { File(uploadsDir, live.storedName).delete() } catch (_: Exception) {}
+        }
 
         val next = getNextQueuedPresentation(session.id) ?: return null
         val startCv = ContentValues().apply {
@@ -720,7 +725,7 @@ class UniCastDatabase(context: Context) : SQLiteOpenHelper(context, "unicast.sql
 
         fun resolvePageCount(r: LiveRecord): Any {
             val ext = r.extension.lowercase(Locale.US)
-            if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".html") return 1
+            if (ext in listOf(".png", ".jpg", ".jpeg", ".html", ".mp4", ".webm", ".mp3", ".wav", ".m4a", ".ogg")) return 1
             if (ext == ".pdf") {
                 if (r.status == "accepted" && r.slideCount > 0) return r.slideCount
                 if (uploadsDir != null && pdfRenderer != null) {
@@ -740,7 +745,7 @@ class UniCastDatabase(context: Context) : SQLiteOpenHelper(context, "unicast.sql
                 else -> r.presentationStatus
             }
             val extLower = r.extension.lowercase(Locale.US)
-            val hasThumb = extLower in listOf(".pdf", ".png", ".jpg", ".jpeg")
+            val hasThumb = extLower in listOf(".pdf", ".png", ".jpg", ".jpeg", ".mp4", ".webm", ".mp3", ".wav", ".m4a", ".ogg")
             return JSONObject()
                 .put("id", r.id)
                 .put("status", r.status)

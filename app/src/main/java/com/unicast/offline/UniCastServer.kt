@@ -55,9 +55,9 @@ class UniCastServer(
 
     private val lecturerCookie = "unicast_lecturer"
     private val studentCookie = "unicast_student"
-    private val maxFileSizeBytes = 50L * 1024 * 1024
+    private val maxFileSizeBytes = 150L * 1024 * 1024
     private val maxFiles = 10
-    private val maxTotalSizeBytes = 100L * 1024 * 1024
+    private val maxTotalSizeBytes = 250L * 1024 * 1024
 
     private val allowedTypes = mapOf(
         ".pdf" to "application/pdf",
@@ -65,6 +65,12 @@ class UniCastServer(
         ".jpg" to "image/jpeg",
         ".jpeg" to "image/jpeg",
         ".html" to "text/html",
+        ".mp4" to "video/mp4",
+        ".webm" to "video/webm",
+        ".mp3" to "audio/mpeg",
+        ".wav" to "audio/wav",
+        ".m4a" to "audio/mp4",
+        ".ogg" to "audio/ogg",
         ".ppt" to "application/vnd.ms-powerpoint",
         ".pptx" to "application/vnd.openxmlformats-officedocument.presentationml.presentation"
     )
@@ -442,7 +448,7 @@ class UniCastServer(
                                 call.respondError(422, e.message ?: "Unable to render thumbnail.")
                             }
                         }
-                        ".png", ".jpg", ".jpeg" -> call.respondFile(file)
+                        ".png", ".jpg", ".jpeg", ".mp4", ".webm", ".mp3", ".wav", ".m4a", ".ogg" -> call.respondFile(file)
                         else -> call.respondError(404, "No thumbnail available.")
                     }
                 }
@@ -478,7 +484,8 @@ class UniCastServer(
                 post("/api/presentation/stop") {
                     try {
                         val sessionId = db.getActiveSession()?.id
-                        val nextLive = db.stopCurrentPresentation(pdfRenderer)
+                        val deleteFile = call.readJsonBody().optBoolean("deleteFile", false)
+                        val nextLive = db.stopCurrentPresentation(pdfRenderer, uploadsDir, deleteFile)
                         broadcast("presentation:updated", JSONObject().apply { if (sessionId != null) put("sessionId", sessionId) })
                         call.respondJson(JSONObject()
                             .put("ok", true)
