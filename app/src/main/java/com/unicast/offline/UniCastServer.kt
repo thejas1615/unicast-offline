@@ -414,7 +414,8 @@ class UniCastServer(
                     when (ext) {
                         ".pdf" -> {
                             try {
-                                val png = pdfRenderer.renderThumbnailPng(file, rec.id)
+                                val pageNum = call.request.queryParameters["page"]?.toIntOrNull() ?: 1
+                                val png = pdfRenderer.renderThumbnailPng(file, rec.id, pageNum)
                                 call.respondBytes(png, ContentType.Image.PNG)
                             } catch (e: Exception) {
                                 call.respondError(422, e.message ?: "Unable to render thumbnail.")

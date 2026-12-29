@@ -67,19 +67,21 @@ class PdfSlideRenderer(private val cacheDir: File) {
         }
     }
 
-    fun renderThumbnailPng(pdfFile: File, cacheKey: String): ByteArray = synchronized(lock) {
-        val cacheFile = File(cacheDir, "thumb-$cacheKey.png")
+    fun renderThumbnailPng(pdfFile: File, cacheKey: String, pageNumber1Based: Int = 1): ByteArray = synchronized(lock) {
+        val safePage = pageNumber1Based.coerceAtLeast(1)
+        val cacheFile = File(cacheDir, "thumb-$cacheKey-p$safePage.png")
         if (cacheFile.exists() && cacheFile.length() > 0L) {
             return cacheFile.readBytes()
         }
 
         ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
             PdfRenderer(pfd).use { renderer ->
-                if (renderer.pageCount <= 0) {
-                    throw IllegalArgumentException("Empty PDF document.")
+                val index = safePage - 1
+                if (renderer.pageCount <= 0 || index < 0 || index >= renderer.pageCount) {
+                    throw IllegalArgumentException("That page is outside this PDF document.")
                 }
-                renderer.openPage(0).use { page ->
-                    val scale = min(2f, max(0.35f, 420f / page.width.coerceAtLeast(1)))
+                renderer.openPage(index).use { page ->
+                    val scale = min(2.5f, max(0.5f, 640f / page.width.coerceAtLeast(1)))
                     val width = (page.width * scale).roundToInt().coerceAtLeast(1)
                     val height = (page.height * scale).roundToInt().coerceAtLeast(1)
 
@@ -109,7 +111,7 @@ class PdfSlideRenderer(private val cacheDir: File) {
     fun clearSlideImages(cacheKey: String? = null) = synchronized(lock) {
         val files = cacheDir.listFiles() ?: return
         for (f in files) {
-            if (cacheKey == null || f.name.startsWith("$cacheKey-p") || f.name == "thumb-$cacheKey.png") {
+            if (cacheKey == null || f.name.startsWith("$cacheKey-p") || f.name.startsWith("thumb-$cacheKey-")) {
                 f.delete()
             }
         }
