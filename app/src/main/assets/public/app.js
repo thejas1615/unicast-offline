@@ -778,6 +778,10 @@ logoutButton.addEventListener('click', async () => {
 });
 
 requestStop.addEventListener('click', async () => {
+  if (typeof window.openEndPresentationModal === 'function') {
+    window.openEndPresentationModal();
+    return;
+  }
   requestStop.disabled = true;
   requestError.hidden = true;
 

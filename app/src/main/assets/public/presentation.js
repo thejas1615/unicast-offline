@@ -232,8 +232,108 @@ if (presentationNext) {
   });
 }
 
+let endModalElement = null;
+
+function ensureCloseCornerButton() {
+  if (!presentationStage || document.getElementById('presentation-close-x')) return;
+  const closeBtn = document.createElement('button');
+  closeBtn.id = 'presentation-close-x';
+  closeBtn.className = 'presentation-close-x';
+  closeBtn.type = 'button';
+  closeBtn.textContent = '×';
+  closeBtn.title = 'Save or End Presentation';
+  closeBtn.setAttribute('aria-label', 'Save or End Presentation');
+  closeBtn.addEventListener('click', () => openEndPresentationModal());
+  presentationStage.append(closeBtn);
+}
+
+function openEndPresentationModal() {
+  if (!currentPresentation) {
+    void endPresentation();
+    return;
+  }
+
+  if (!endModalElement) {
+    endModalElement = document.createElement('div');
+    endModalElement.id = 'end-presentation-modal';
+    endModalElement.className = 'end-presentation-modal';
+    endModalElement.innerHTML = `
+      <div class="end-presentation-card" role="dialog" aria-modal="true" aria-labelledby="end-modal-title">
+        <div class="end-presentation-head">
+          <strong id="end-modal-title">Finish Presentation</strong>
+          <span id="end-modal-sub"></span>
+        </div>
+        <p id="end-modal-status" class="end-presentation-status" hidden></p>
+        <div class="end-presentation-actions">
+          <button id="end-modal-save" type="button" class="pill-button is-primary">Save Document to Device</button>
+          <button id="end-modal-confirm" type="button" class="pill-button is-danger">End Presentation</button>
+          <button id="end-modal-cancel" type="button" class="pill-button is-quiet">Cancel</button>
+        </div>
+      </div>
+    `;
+
+    endModalElement.addEventListener('click', (event) => {
+      if (event.target === endModalElement) {
+        endModalElement.hidden = true;
+      }
+    });
+
+    endModalElement.querySelector('#end-modal-cancel').addEventListener('click', () => {
+      endModalElement.hidden = true;
+    });
+
+    endModalElement.querySelector('#end-modal-save').addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.href = `/api/presentation/live/download?t=${Date.now()}`;
+      if (currentPresentation?.fileName) {
+        link.download = currentPresentation.fileName;
+      }
+      document.body.append(link);
+      link.click();
+      link.remove();
+
+      const status = endModalElement.querySelector('#end-modal-status');
+      status.textContent = `Saved "${currentPresentation?.fileName ?? 'document'}" to your device Downloads folder.`;
+      status.hidden = false;
+    });
+
+    endModalElement.querySelector('#end-modal-confirm').addEventListener('click', () => {
+      endModalElement.hidden = true;
+      void endPresentation();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && endModalElement && !endModalElement.hidden) {
+        endModalElement.hidden = true;
+      }
+    });
+  }
+
+  const host = document.fullscreenElement || document.body;
+  if (endModalElement.parentElement !== host) {
+    host.append(endModalElement);
+  }
+
+  endModalElement.querySelector('#end-modal-sub').textContent =
+    `${currentPresentation.fileName} · Presented by ${currentPresentation.studentName}`;
+  const status = endModalElement.querySelector('#end-modal-status');
+  status.hidden = true;
+  status.textContent = '';
+  endModalElement.hidden = false;
+}
+
+window.openEndPresentationModal = openEndPresentationModal;
+
+window.addEventListener('beforeunload', (event) => {
+  if (currentPresentation) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+});
+
+ensureCloseCornerButton();
 presentationFullscreen.addEventListener('click', () => void toggleFullscreen());
-presentationStop.addEventListener('click', () => void endPresentation());
+presentationStop.addEventListener('click', () => openEndPresentationModal());
 
 // Called after the lecturer presses Accept on this screen: refresh the slides and
 // then open them full screen while the click still counts as a user action.
